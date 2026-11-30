@@ -72,7 +72,7 @@ version 3, approved by Daniel on 2026-11-11). Applies to every repository in
 kosche-hq and to the hope-alchemy organisation.
 
 - A repository is named after its domain without the ending, in lowercase:
-  `verum` for verum.tools, `deterministic` for deterministic.pro, `yard` for
+  `provum` for provum.app, `deterministic` for deterministic.pro, `yard` for
   yard.engineer, `modelcards` for modelcards.org.
 - The ending stays, joined with a hyphen, when it is part of the name:
   `whs-berlin` for whs.berlin, `dogwalker-land` for dogwalker.land.
