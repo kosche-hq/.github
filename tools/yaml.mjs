@@ -361,37 +361,46 @@ class Parser {
   }
 
   flow(text) {
+    // One pass over the lines with the quote state carried across them: a
+    // quote opens a scalar only where a scalar starts (after [ { , or :), so
+    // an apostrophe in a plain scalar is just a character, and a # starts a
+    // comment only outside a quoted scalar.
     const start = this.i;
-    let s = uncomment(text);
+    let out = "";
     let depth = 0;
-    let k = 0;
+    let quote = null;
+    let line = text;
     for (;;) {
-      for (; k < s.length; k++) {
-        const c = s[k];
-        if (c === '"' || c === "'") {
-          const end = closingQuote(s, k);
-          if (end < 0) break;
-          k = end;
-        } else if (c === "[" || c === "{") depth++;
-        else if (c === "]" || c === "}") {
-          depth--;
-          if (depth === 0) break;
+      for (let k = 0; k < line.length; k++) {
+        const c = line[k];
+        if (quote) {
+          out += c;
+          if (quote === '"' && c === "\\" && k + 1 < line.length) out += line[++k];
+          else if (c === quote) {
+            if (quote === "'" && line[k + 1] === "'") out += line[++k];
+            else quote = null;
+          }
+          continue;
+        }
+        if (c === "#" && (k === 0 || /[ \t]/.test(line[k - 1]))) break;
+        if ((c === '"' || c === "'") && /[[{,:]$/.test(out.trimEnd())) quote = c;
+        else if (c === "[" || c === "{") depth++;
+        else if (c === "]" || c === "}") depth--;
+        out += c;
+        if (depth === 0) {
+          const rest = uncomment(line.slice(k + 1)).trim();
+          if (rest !== "") this.fail(`unexpected "${rest}" after a flow collection`);
+          this.i++;
+          return new FlowReader(out, (m) => this.fail(m, start), this.anchors).read();
         }
       }
-      if (depth === 0 && k < s.length) break;
       this.i++;
       if (this.i >= this.lines.length) this.fail("a flow collection that never closes", start);
-      // Rescan from the start, so a quoted scalar cut by the line break reads whole.
-      s += "\n" + uncomment(this.lines[this.i]);
-      depth = 0;
-      k = 0;
+      out += "\n";
+      line = this.lines[this.i];
     }
-    const rest = s.slice(k + 1).trim();
-    if (rest !== "") this.fail(`unexpected "${rest}" after a flow collection`);
-    this.i++;
-    const reader = new FlowReader(s.slice(0, k + 1), (m) => this.fail(m, start), this.anchors);
-    return reader.read();
   }
+
 }
 
 /** Folded block scalar lines (indentation already removed) as one string. */

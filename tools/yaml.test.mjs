@@ -183,3 +183,10 @@ test("a key named __proto__ is an own key, not the prototype", () => {
   assert.deepEqual(Object.keys(doc), ["__proto__"]);
   assert.equal({}.polluted, undefined);
 });
+
+test("flow collections: an apostrophe in a plain scalar, a quoted scalar over lines with a # in it", () => {
+  assert.deepEqual(parseYaml("env: {MESSAGE: it's fine, B: [don't, stop]}\n"), { env: { MESSAGE: "it's fine", B: ["don't", "stop"] } });
+  assert.deepEqual(parseYaml('env: {MESSAGE: "hello\n  world # text"} # a comment\n'), { env: { MESSAGE: "hello world # text" } });
+  assert.deepEqual(parseYaml("a: ['x # y',\n  'it''s'] # c\n"), { a: ["x # y", "it's"] });
+  assert.deepEqual(parseYaml('a: ["one\\\n  two", b]\n'), { a: ["onetwo", "b"] });
+});
