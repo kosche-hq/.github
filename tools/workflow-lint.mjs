@@ -6,8 +6,9 @@
 //   node tools/workflow-lint.mjs [<repository root>]    # default: .
 //
 // Reads every .yml and .yaml in <root>/.github/workflows. Node has no YAML
-// reader and this repository has no dependencies, so Ruby's (in every
-// GitHub-hosted image and on macOS) turns each file into JSON first.
+// reader and this repository has no dependencies, so Ruby's turns each file
+// into JSON first (on macOS as is; the shared workflow sets Ruby up on the
+// runner, whose image has none).
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
