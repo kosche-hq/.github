@@ -103,7 +103,9 @@ function uncomment(s) {
 
 class Parser {
   constructor(src) {
-    this.lines = src.replace(/^﻿/, "").split(/\r?\n/);
+    this.lines = src.replace(/^\uFEFF/, "").split(/\r?\n/);
+    // The file's last line break ends its last line; it is not an empty line (|+ would keep it).
+    if (this.lines.length > 1 && this.lines[this.lines.length - 1] === "") this.lines.pop();
     this.i = 0;
     this.anchors = new Map();
   }

@@ -195,3 +195,9 @@ test("flow collections: a quoted scalar after an anchor, with # and } inside", (
   assert.deepEqual(parseYaml('env: {MESSAGE: &msg "hello # world", COPY: *msg}\n'), { env: { MESSAGE: "hello # world", COPY: "hello # world" } });
   assert.deepEqual(parseYaml("a: [&x 'b } c', *x]\n"), { a: ["b } c", "b } c"] });
 });
+
+test("keep chomping at the end of the file keeps only the lines that are there", () => {
+  assert.deepEqual(parseYaml("a: |+\n  one\n"), { a: "one\n" });
+  assert.deepEqual(parseYaml("a: |+\n  one\n\n"), { a: "one\n\n" });
+  assert.deepEqual(parseYaml("a: |+\n  one"), { a: "one\n" });
+});
