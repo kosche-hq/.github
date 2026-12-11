@@ -5,23 +5,23 @@
 //
 //   node tools/workflow-lint.mjs [<repository root>]    # default: .
 //
-// Reads every .yml and .yaml in <root>/.github/workflows. Node has no YAML
-// reader and this repository has no dependencies, so Ruby's (in every
-// GitHub-hosted image and on macOS) turns each file into JSON first.
-import { execFileSync } from "node:child_process";
-import { existsSync, readdirSync } from "node:fs";
+// Reads every .yml and .yaml in <root>/.github/workflows with tools/yaml.mjs,
+// so it needs nothing but Node (the kosche-ci-ephemeral pod has no Ruby, and
+// this repository has no dependencies).
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { lintWorkflow } from "./workflow-lint-lib.mjs";
+import { parseYaml } from "./yaml.mjs";
 
 const root = process.argv[2] ?? ".";
 
 function read(path) {
-  const json = execFileSync(
-    "ruby",
-    ["-ryaml", "-rjson", "-e", "puts JSON.generate(YAML.safe_load(File.read(ARGV[0]), aliases: true))", path],
-    { encoding: "utf8" },
-  );
-  return JSON.parse(json);
+  try {
+    return parseYaml(readFileSync(path, "utf8"));
+  } catch (error) {
+    console.error(`${path}: cannot read it as YAML (${error.message})`);
+    process.exit(1);
+  }
 }
 
 // A local reusable workflow, by its path from the root; only one under
@@ -42,8 +42,7 @@ let failed = 0;
 for (const file of files) {
   const path = join(dir, file);
   const workflow = read(path);
-  // YAML 1.1 reads the key `on` as the boolean true.
-  const on = workflow?.on ?? workflow?.true;
+  const on = workflow?.on;
   for (const problem of lintWorkflow(workflow, on, load)) {
     console.error(`${path}: ${problem}`);
     failed++;
