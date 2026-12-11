@@ -383,7 +383,7 @@ class Parser {
           continue;
         }
         if (c === "#" && (k === 0 || /[ \t]/.test(line[k - 1]))) break;
-        if ((c === '"' || c === "'") && /[[{,:]$/.test(out.trimEnd())) quote = c;
+        if ((c === '"' || c === "'") && scalarStart(out)) quote = c;
         else if (c === "[" || c === "{") depth++;
         else if (c === "]" || c === "}") depth--;
         out += c;
@@ -401,6 +401,16 @@ class Parser {
     }
   }
 
+}
+
+/**
+ * Whether a scalar starts after `before` in a flow collection: after [ { , or :,
+ * or after an anchor property (&name) that follows one of them.
+ */
+function scalarStart(before) {
+  const t = before.trimEnd();
+  if (/[[{,:]$/.test(t)) return true;
+  return t.length < before.length && /(?:^|[\s[{,:])&[^\s,[\]{}]+$/.test(t);
 }
 
 /** Folded block scalar lines (indentation already removed) as one string. */

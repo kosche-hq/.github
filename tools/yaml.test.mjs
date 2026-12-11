@@ -190,3 +190,8 @@ test("flow collections: an apostrophe in a plain scalar, a quoted scalar over li
   assert.deepEqual(parseYaml("a: ['x # y',\n  'it''s'] # c\n"), { a: ["x # y", "it's"] });
   assert.deepEqual(parseYaml('a: ["one\\\n  two", b]\n'), { a: ["onetwo", "b"] });
 });
+
+test("flow collections: a quoted scalar after an anchor, with # and } inside", () => {
+  assert.deepEqual(parseYaml('env: {MESSAGE: &msg "hello # world", COPY: *msg}\n'), { env: { MESSAGE: "hello # world", COPY: "hello # world" } });
+  assert.deepEqual(parseYaml("a: [&x 'b } c', *x]\n"), { a: ["b } c", "b } c"] });
+});
