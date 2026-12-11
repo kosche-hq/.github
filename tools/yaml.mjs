@@ -407,12 +407,13 @@ class Parser {
 
 /**
  * Whether a scalar starts after `before` in a flow collection: after [ { , or :,
- * or after an anchor property (&name) that follows one of them.
+ * or after an anchor property (&name) that itself stands right after one of them.
  */
 function scalarStart(before) {
   const t = before.trimEnd();
   if (/[[{,:]$/.test(t)) return true;
-  return t.length < before.length && /(?:^|[\s[{,:])&[^\s,[\]{}]+$/.test(t);
+  // The anchor itself must stand where a scalar starts; "foo &bar" is one plain scalar.
+  return t.length < before.length && /(?:^|[[{,:])\s*&[^\s,[\]{}]+$/.test(t);
 }
 
 /** Folded block scalar lines (indentation already removed) as one string. */

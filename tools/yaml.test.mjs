@@ -201,3 +201,8 @@ test("keep chomping at the end of the file keeps only the lines that are there",
   assert.deepEqual(parseYaml("a: |+\n  one\n\n"), { a: "one\n\n" });
   assert.deepEqual(parseYaml("a: |+\n  one"), { a: "one\n" });
 });
+
+test("flow collections: & inside a plain scalar is not an anchor, so a quote after it is a character", () => {
+  assert.deepEqual(parseYaml("env: {MESSAGE: foo &bar 'baz}\n"), { env: { MESSAGE: "foo &bar 'baz" } });
+  assert.deepEqual(parseYaml('a: [x &y "z, w]\n'), { a: ['x &y "z', "w"] });
+});
