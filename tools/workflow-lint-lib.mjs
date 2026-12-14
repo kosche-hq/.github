@@ -27,7 +27,7 @@
 // - A job that calls a reusable workflow is the callee's jobs: a local
 //   callee (`./.github/workflows/x.yml`) is read and checked with the
 //   caller's events; a callee in another repository is refused, except this
-//   repository's own on main, whose `workflow_call` workflows are checked
+//   repository's own on main or pinned to a full commit SHA, whose `workflow_call` workflows are checked
 //   here under every event in BOT_EVENTS, since a callee keeps whichever
 //   event its caller had.
 
@@ -278,8 +278,12 @@ function refuse(value) {
 
 // The org's own reusable workflows: checked in this repository's CI under
 // every event in BOT_EVENTS (botEvents expands workflow_call to all of them),
-// so a call to one on main is proved there whatever the caller's event.
-const OWN_CALLEE = /^kosche-hq\/\.github\/\.github\/workflows\/[\w.-]+\.ya?ml@main$/;
+// so a call to one on main is proved there whatever the caller's event. Since
+// 2026-12-14 the org requires every `uses:` pinned to a full commit SHA
+// (sha_pinning_required, R11), so callers name main's commit instead of
+// `@main`; a commit of main was proved by the same CI when it was main. A
+// short or partial SHA, a tag or another branch stays refused.
+const OWN_CALLEE = /^kosche-hq\/\.github\/\.github\/workflows\/[\w.-]+\.ya?ml@(main|[0-9a-f]{40})$/;
 
 /** Every bot job's problems for one job map, following local callees. */
 function lintJobs(jobs, github, event, bot, load, seen, prefix) {

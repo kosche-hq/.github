@@ -100,6 +100,15 @@ test("a reusable workflow is its jobs", () => {
   assert.equal(lintWorkflow({ jobs: { call: { uses: "o/r/.github/workflows/x.yml@main" } } }, pr).length, 2);
   assert.equal(lintWorkflow({ jobs: { call: { uses: "kosche-hq/.github/.github/workflows/x.yml@v1" } } }, pr).length, 2);
   assert.deepEqual(lintWorkflow({ jobs: { call: { uses: "kosche-hq/.github/.github/workflows/workflow-lint.yml@main" } } }, pr), []);
+  // Pinned to a full commit SHA, as the org's sha_pinning_required asks since 2026-12-14.
+  const own = "kosche-hq/.github/.github/workflows/workflow-lint.yml";
+  assert.deepEqual(lintWorkflow({ jobs: { call: { uses: `${own}@3ed95460c1578edb8b112e46222496b64d95bd9d` } } }, pr), []);
+  // A short SHA, a tag or another branch of this repository is still refused.
+  assert.equal(lintWorkflow({ jobs: { call: { uses: `${own}@3ed9546` } } }, pr).length, 2);
+  assert.equal(lintWorkflow({ jobs: { call: { uses: `${own}@v1` } } }, pr).length, 2);
+  assert.equal(lintWorkflow({ jobs: { call: { uses: `${own}@feature` } } }, pr).length, 2);
+  // Another repository pinned by SHA is still refused.
+  assert.equal(lintWorkflow({ jobs: { call: { uses: "o/r/.github/workflows/x.yml@3ed95460c1578edb8b112e46222496b64d95bd9d" } } }, pr).length, 2);
   // A workflow others call is checked as if a bot's run called it.
   assert.equal(lintWorkflow(callee, callee.on).length, 10);
   const loop = { jobs: { again: { uses: "./.github/workflows/loop.yml" } } };
