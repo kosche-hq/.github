@@ -27,7 +27,7 @@
 // - A job that calls a reusable workflow is the callee's jobs: a local
 //   callee (`./.github/workflows/x.yml`) is read and checked with the
 //   caller's events; a callee in another repository is refused, except this
-//   repository's own on main, whose `workflow_call` workflows are checked
+//   repository's own on main or pinned to a full commit SHA, whose `workflow_call` workflows are checked
 //   here under every event in BOT_EVENTS, since a callee keeps whichever
 //   event its caller had.
 
@@ -276,13 +276,19 @@ function refuse(value) {
   return `${JSON.stringify(value)}`;
 }
 
-// The org's own reusable workflows: checked in this repository's CI under
-// every event in BOT_EVENTS (botEvents expands workflow_call to all of them),
-// so a call to one on main is proved there whatever the caller's event.
-const OWN_CALLEE = /^kosche-hq\/\.github\/\.github\/workflows\/[\w.-]+\.ya?ml@main$/;
+// The org's own reusable workflows (this repository's). A caller names one at
+// `@main` or, since the org requires every `uses:` pinned to a full commit SHA
+// (sha_pinning_required, 2026-12-14, R11), at a commit. Nothing about the
+// name is trusted (review of .github#9): the callee is read at that ref from
+// this repository's own checkout (`own.read`) and its jobs are linted like a
+// local callee's, nested calls included. A commit must also be one of main's
+// own tips (`own.commit`, the first-parent chain), not a commit from inside a
+// merged branch. Without the checkout nothing is read and the call is refused.
+const OWN_CALLEE = /^kosche-hq\/\.github\/(\.github\/workflows\/[\w.-]+\.ya?ml)@(main|[0-9a-f]{40})$/;
+const NO_OWN = { commit: () => false, read: () => null };
 
 /** Every bot job's problems for one job map, following local callees. */
-function lintJobs(jobs, github, event, bot, load, seen, prefix) {
+function lintJobs(jobs, github, event, bot, repo, seen, prefix, own) {
   const problems = [];
   for (const [name, job] of Object.entries(jobs)) {
     const where = `${prefix}job ${name}`;
@@ -293,7 +299,7 @@ function lintJobs(jobs, github, event, bot, load, seen, prefix) {
         if (!values(cond, github).some((v) => truthy(v).includes(true))) continue;
       }
       if (job.uses !== undefined) {
-        problems.push(...lintCall(job.uses, where, github, event, bot, load, seen));
+        problems.push(...lintCall(job.uses, where, github, event, bot, repo, seen, own));
         continue;
       }
       const bad = uniq(values(job["runs-on"], github))
@@ -307,17 +313,39 @@ function lintJobs(jobs, github, event, bot, load, seen, prefix) {
   return problems;
 }
 
-/** A job's call of a reusable workflow: the callee's jobs, or refused. */
-function lintCall(uses, where, github, event, bot, load, seen) {
-  if (typeof uses === "string" && OWN_CALLEE.test(uses)) return [];
+/**
+ * A job's call of a reusable workflow: the callee's jobs, or refused. `repo` is
+ * where the calling workflow lives: `at` names it and `read(path)` reads a
+ * workflow from it. A local call (`./...`) is read from that same repository
+ * at that same revision, so inside one of the org's own workflows it reads the
+ * org's file, never the caller's namesake (review 3 of .github#9). `seen` holds
+ * repository, revision and path, so a cycle is told apart from a namesake.
+ */
+function lintCall(uses, where, github, event, bot, repo, seen, own) {
+  const ours = typeof uses === "string" ? OWN_CALLEE.exec(uses) : null;
+  if (ours) {
+    const [, path, ref] = ours;
+    if (ref !== "main" && !own.commit(ref)) {
+      return [`${where}, ${event} by ${bot}: calls ${JSON.stringify(uses)}, a commit that is not one of kosche-hq/.github's main tips`];
+    }
+    const at = `kosche-hq/.github@${ref}`;
+    const key = `${at}:${path}`;
+    if (seen.includes(key)) return [];
+    const callee = own.read(ref, path);
+    if (!callee || typeof callee !== "object") return [`${where}: cannot read the called workflow ${uses}`];
+    const jobs = callee.jobs && typeof callee.jobs === "object" ? callee.jobs : {};
+    const theirs = { at, read: (rel) => own.read(ref, rel) };
+    return lintJobs(jobs, github, event, bot, theirs, [...seen, key], `${where} > ${uses} `, own);
+  }
   if (typeof uses !== "string" || !uses.startsWith("./")) {
     return [`${where}, ${event} by ${bot}: calls ${JSON.stringify(uses)}, whose runners the lint cannot see`];
   }
-  if (seen.includes(uses)) return [];
-  const callee = load(uses.slice(2));
+  const key = `${repo.at}:${uses.slice(2)}`;
+  if (seen.includes(key)) return [];
+  const callee = repo.read(uses.slice(2));
   if (!callee || typeof callee !== "object") return [`${where}: cannot read the called workflow ${uses}`];
   const jobs = callee.jobs && typeof callee.jobs === "object" ? callee.jobs : {};
-  return lintJobs(jobs, github, event, bot, load, [...seen, uses], `${where} > ${uses} `);
+  return lintJobs(jobs, github, event, bot, repo, [...seen, key], `${where} > ${uses} `, own);
 }
 
 /**
@@ -326,12 +354,13 @@ function lintCall(uses, where, github, event, bot, load, seen) {
  * and `load(path)` reads a workflow by its path from the repository root
  * (for a local reusable call), or returns null.
  */
-export function lintWorkflow(workflow, on, load = () => null) {
+/** `own`: this repository at a ref (`commit(sha)`, `read(ref, path)`); without it the org's own callees are refused. */
+export function lintWorkflow(workflow, on, load = () => null, own = NO_OWN) {
   const problems = [];
   const jobs = workflow && typeof workflow === "object" && workflow.jobs && typeof workflow.jobs === "object" ? workflow.jobs : {};
   for (const event of botEvents(on)) {
     for (const bot of BOTS) {
-      problems.push(...lintJobs(jobs, botContext(bot, event), event, bot, load, [], ""));
+      problems.push(...lintJobs(jobs, botContext(bot, event), event, bot, { at: "caller", read: load }, [], "", own));
     }
   }
   return uniq(problems);
