@@ -100,9 +100,16 @@ test("a reusable workflow is its jobs", () => {
   assert.equal(lintWorkflow({ jobs: { call: { uses: "o/r/.github/workflows/x.yml@main" } } }, pr).length, 2);
   assert.equal(lintWorkflow({ jobs: { call: { uses: "kosche-hq/.github/.github/workflows/x.yml@v1" } } }, pr).length, 2);
   assert.deepEqual(lintWorkflow({ jobs: { call: { uses: "kosche-hq/.github/.github/workflows/workflow-lint.yml@main" } } }, pr), []);
-  // Pinned to a full commit SHA, as the org's sha_pinning_required asks since 2026-12-14.
+  // Pinned to a full commit SHA, as the org's sha_pinning_required asks since 2026-12-14:
+  // accepted only for a commit on main (ownCommit), refused for any other commit.
   const own = "kosche-hq/.github/.github/workflows/workflow-lint.yml";
-  assert.deepEqual(lintWorkflow({ jobs: { call: { uses: `${own}@3ed95460c1578edb8b112e46222496b64d95bd9d` } } }, pr), []);
+  const onMain = (sha) => sha === "3ed95460c1578edb8b112e46222496b64d95bd9d";
+  const pinned = { jobs: { call: { uses: `${own}@3ed95460c1578edb8b112e46222496b64d95bd9d` } } };
+  assert.deepEqual(lintWorkflow(pinned, pr, undefined, onMain), []);
+  assert.equal(lintWorkflow(pinned, pr).length, 2, "no history: no commit counts");
+  const offMain = { jobs: { call: { uses: `${own}@1111111111111111111111111111111111111111` } } };
+  assert.equal(lintWorkflow(offMain, pr, undefined, onMain).length, 2, "a branch commit off main is refused");
+  assert.match(lintWorkflow(offMain, pr, undefined, onMain)[0], /not on kosche-hq\/\.github's main/);
   // A short SHA, a tag or another branch of this repository is still refused.
   assert.equal(lintWorkflow({ jobs: { call: { uses: `${own}@3ed9546` } } }, pr).length, 2);
   assert.equal(lintWorkflow({ jobs: { call: { uses: `${own}@v1` } } }, pr).length, 2);

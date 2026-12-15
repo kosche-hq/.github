@@ -280,13 +280,15 @@ function refuse(value) {
 // every event in BOT_EVENTS (botEvents expands workflow_call to all of them),
 // so a call to one on main is proved there whatever the caller's event. Since
 // 2026-12-14 the org requires every `uses:` pinned to a full commit SHA
-// (sha_pinning_required, R11), so callers name main's commit instead of
-// `@main`; a commit of main was proved by the same CI when it was main. A
-// short or partial SHA, a tag or another branch stays refused.
+// (sha_pinning_required, R11), so callers name a commit instead of `@main`.
+// A commit is accepted only when it is in main's history (`ownCommit`, from
+// this repository's checkout of main): such a commit was proved by the same
+// CI when it was main. A commit off main, a short SHA, a tag or another branch
+// stays refused (review of .github#9).
 const OWN_CALLEE = /^kosche-hq\/\.github\/\.github\/workflows\/[\w.-]+\.ya?ml@(main|[0-9a-f]{40})$/;
 
 /** Every bot job's problems for one job map, following local callees. */
-function lintJobs(jobs, github, event, bot, load, seen, prefix) {
+function lintJobs(jobs, github, event, bot, load, seen, prefix, ownCommit) {
   const problems = [];
   for (const [name, job] of Object.entries(jobs)) {
     const where = `${prefix}job ${name}`;
@@ -297,7 +299,7 @@ function lintJobs(jobs, github, event, bot, load, seen, prefix) {
         if (!values(cond, github).some((v) => truthy(v).includes(true))) continue;
       }
       if (job.uses !== undefined) {
-        problems.push(...lintCall(job.uses, where, github, event, bot, load, seen));
+        problems.push(...lintCall(job.uses, where, github, event, bot, load, seen, ownCommit));
         continue;
       }
       const bad = uniq(values(job["runs-on"], github))
@@ -312,8 +314,10 @@ function lintJobs(jobs, github, event, bot, load, seen, prefix) {
 }
 
 /** A job's call of a reusable workflow: the callee's jobs, or refused. */
-function lintCall(uses, where, github, event, bot, load, seen) {
-  if (typeof uses === "string" && OWN_CALLEE.test(uses)) return [];
+function lintCall(uses, where, github, event, bot, load, seen, ownCommit) {
+  const own = typeof uses === "string" ? OWN_CALLEE.exec(uses) : null;
+  if (own && (own[1] === "main" || ownCommit(own[1]))) return [];
+  if (own) return [`${where}, ${event} by ${bot}: calls ${JSON.stringify(uses)}, a commit that is not on kosche-hq/.github's main`];
   if (typeof uses !== "string" || !uses.startsWith("./")) {
     return [`${where}, ${event} by ${bot}: calls ${JSON.stringify(uses)}, whose runners the lint cannot see`];
   }
@@ -321,7 +325,7 @@ function lintCall(uses, where, github, event, bot, load, seen) {
   const callee = load(uses.slice(2));
   if (!callee || typeof callee !== "object") return [`${where}: cannot read the called workflow ${uses}`];
   const jobs = callee.jobs && typeof callee.jobs === "object" ? callee.jobs : {};
-  return lintJobs(jobs, github, event, bot, load, [...seen, uses], `${where} > ${uses} `);
+  return lintJobs(jobs, github, event, bot, load, [...seen, uses], `${where} > ${uses} `, ownCommit);
 }
 
 /**
@@ -330,12 +334,13 @@ function lintCall(uses, where, github, event, bot, load, seen) {
  * and `load(path)` reads a workflow by its path from the repository root
  * (for a local reusable call), or returns null.
  */
-export function lintWorkflow(workflow, on, load = () => null) {
+/** `ownCommit(sha)`: whether a commit is on kosche-hq/.github's main; none is, unless told. */
+export function lintWorkflow(workflow, on, load = () => null, ownCommit = () => false) {
   const problems = [];
   const jobs = workflow && typeof workflow === "object" && workflow.jobs && typeof workflow.jobs === "object" ? workflow.jobs : {};
   for (const event of botEvents(on)) {
     for (const bot of BOTS) {
-      problems.push(...lintJobs(jobs, botContext(bot, event), event, bot, load, [], ""));
+      problems.push(...lintJobs(jobs, botContext(bot, event), event, bot, load, [], "", ownCommit));
     }
   }
   return uniq(problems);

@@ -8,8 +8,10 @@
 // Reads every .yml and .yaml in <root>/.github/workflows with tools/yaml.mjs,
 // so it needs nothing but Node (the kosche-ci-ephemeral pod has no Ruby, and
 // this repository has no dependencies).
+import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { lintWorkflow } from "./workflow-lint-lib.mjs";
 import { parseYaml } from "./yaml.mjs";
 
@@ -31,6 +33,19 @@ function load(rel) {
   const path = join(root, rel);
   return existsSync(path) ? read(path) : null;
 }
+// main's commits, from the checkout of kosche-hq/.github this lint runs from
+// (the reusable workflow checks it out at main with its whole history): a
+// caller may pin one of the org's own workflows to any of them. Without the
+// history, no commit counts and a pinned call is refused.
+const own = (() => {
+  try {
+    const here = dirname(dirname(fileURLToPath(import.meta.url)));
+    return new Set(execFileSync("git", ["-C", here, "rev-list", "HEAD"], { encoding: "utf8" }).split("\n").filter(Boolean));
+  } catch {
+    return new Set();
+  }
+})();
+const ownCommit = (sha) => own.has(sha);
 const dir = join(root, ".github", "workflows");
 const files = existsSync(dir)
   ? readdirSync(dir)
@@ -43,7 +58,7 @@ for (const file of files) {
   const path = join(dir, file);
   const workflow = read(path);
   const on = workflow?.on;
-  for (const problem of lintWorkflow(workflow, on, load)) {
+  for (const problem of lintWorkflow(workflow, on, load, ownCommit)) {
     console.error(`${path}: ${problem}`);
     failed++;
   }
