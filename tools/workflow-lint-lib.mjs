@@ -288,7 +288,7 @@ const OWN_CALLEE = /^kosche-hq\/\.github\/(\.github\/workflows\/[\w.-]+\.ya?ml)@
 const NO_OWN = { commit: () => false, read: () => null };
 
 /** Every bot job's problems for one job map, following local callees. */
-function lintJobs(jobs, github, event, bot, load, seen, prefix, own) {
+function lintJobs(jobs, github, event, bot, repo, seen, prefix, own) {
   const problems = [];
   for (const [name, job] of Object.entries(jobs)) {
     const where = `${prefix}job ${name}`;
@@ -299,7 +299,7 @@ function lintJobs(jobs, github, event, bot, load, seen, prefix, own) {
         if (!values(cond, github).some((v) => truthy(v).includes(true))) continue;
       }
       if (job.uses !== undefined) {
-        problems.push(...lintCall(job.uses, where, github, event, bot, load, seen, own));
+        problems.push(...lintCall(job.uses, where, github, event, bot, repo, seen, own));
         continue;
       }
       const bad = uniq(values(job["runs-on"], github))
@@ -313,28 +313,39 @@ function lintJobs(jobs, github, event, bot, load, seen, prefix, own) {
   return problems;
 }
 
-/** A job's call of a reusable workflow: the callee's jobs, or refused. */
-function lintCall(uses, where, github, event, bot, load, seen, own) {
+/**
+ * A job's call of a reusable workflow: the callee's jobs, or refused. `repo` is
+ * where the calling workflow lives: `at` names it and `read(path)` reads a
+ * workflow from it. A local call (`./...`) is read from that same repository
+ * at that same revision, so inside one of the org's own workflows it reads the
+ * org's file, never the caller's namesake (review 3 of .github#9). `seen` holds
+ * repository, revision and path, so a cycle is told apart from a namesake.
+ */
+function lintCall(uses, where, github, event, bot, repo, seen, own) {
   const ours = typeof uses === "string" ? OWN_CALLEE.exec(uses) : null;
   if (ours) {
     const [, path, ref] = ours;
     if (ref !== "main" && !own.commit(ref)) {
       return [`${where}, ${event} by ${bot}: calls ${JSON.stringify(uses)}, a commit that is not one of kosche-hq/.github's main tips`];
     }
-    if (seen.includes(uses)) return [];
+    const at = `kosche-hq/.github@${ref}`;
+    const key = `${at}:${path}`;
+    if (seen.includes(key)) return [];
     const callee = own.read(ref, path);
     if (!callee || typeof callee !== "object") return [`${where}: cannot read the called workflow ${uses}`];
     const jobs = callee.jobs && typeof callee.jobs === "object" ? callee.jobs : {};
-    return lintJobs(jobs, github, event, bot, load, [...seen, uses], `${where} > ${uses} `, own);
+    const theirs = { at, read: (rel) => own.read(ref, rel) };
+    return lintJobs(jobs, github, event, bot, theirs, [...seen, key], `${where} > ${uses} `, own);
   }
   if (typeof uses !== "string" || !uses.startsWith("./")) {
     return [`${where}, ${event} by ${bot}: calls ${JSON.stringify(uses)}, whose runners the lint cannot see`];
   }
-  if (seen.includes(uses)) return [];
-  const callee = load(uses.slice(2));
+  const key = `${repo.at}:${uses.slice(2)}`;
+  if (seen.includes(key)) return [];
+  const callee = repo.read(uses.slice(2));
   if (!callee || typeof callee !== "object") return [`${where}: cannot read the called workflow ${uses}`];
   const jobs = callee.jobs && typeof callee.jobs === "object" ? callee.jobs : {};
-  return lintJobs(jobs, github, event, bot, load, [...seen, uses], `${where} > ${uses} `, own);
+  return lintJobs(jobs, github, event, bot, repo, [...seen, key], `${where} > ${uses} `, own);
 }
 
 /**
@@ -349,7 +360,7 @@ export function lintWorkflow(workflow, on, load = () => null, own = NO_OWN) {
   const jobs = workflow && typeof workflow === "object" && workflow.jobs && typeof workflow.jobs === "object" ? workflow.jobs : {};
   for (const event of botEvents(on)) {
     for (const bot of BOTS) {
-      problems.push(...lintJobs(jobs, botContext(bot, event), event, bot, load, [], "", own));
+      problems.push(...lintJobs(jobs, botContext(bot, event), event, bot, { at: "caller", read: load }, [], "", own));
     }
   }
   return uniq(problems);

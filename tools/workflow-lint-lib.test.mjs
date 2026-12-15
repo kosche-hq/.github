@@ -123,6 +123,16 @@ test("a reusable workflow is its jobs", () => {
   const outer = { on: { workflow_call: {} }, jobs: { inner: { uses: `kosche-hq/.github/.github/workflows/inner.yml@${tip}` } } };
   const nested = repo({ [`${tip}:${path}`]: outer, [`${tip}:.github/workflows/inner.yml`]: unsafe });
   assert.equal(lintWorkflow(at(tip), pr, undefined, nested).length, 2);
+  // Review 3: inside an own callee, a local call reads the org's file at that revision,
+  // never the caller's namesake; the caller's safe inner.yml must not hide the org's unsafe one.
+  const viaLocal = { on: { workflow_call: {} }, jobs: { inner: { uses: "./.github/workflows/inner.yml" } } };
+  const orgUnsafeInner = repo({ [`${tip}:${path}`]: viaLocal, [`${tip}:.github/workflows/inner.yml`]: unsafe });
+  const callerSafeInner = (rel) => (rel === ".github/workflows/inner.yml" ? safe : null);
+  assert.equal(lintWorkflow(at(tip), pr, callerSafeInner, orgUnsafeInner).length, 2);
+  // And the other way round: the org's safe inner.yml is not refused for a caller's unsafe namesake.
+  const orgSafeInner = repo({ [`${tip}:${path}`]: viaLocal, [`${tip}:.github/workflows/inner.yml`]: safe });
+  const callerUnsafeInner = (rel) => (rel === ".github/workflows/inner.yml" ? unsafe : null);
+  assert.deepEqual(lintWorkflow(at(tip), pr, callerUnsafeInner, orgSafeInner), []);
   // Without the repository at hand nothing is read, and the call is refused.
   assert.match(lintWorkflow(at(tip), pr)[0], /not one of kosche-hq\/\.github's main tips/);
   assert.match(lintWorkflow(at("main"), pr)[0], /cannot read the called workflow/);
