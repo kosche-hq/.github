@@ -99,17 +99,33 @@ test("a reusable workflow is its jobs", () => {
   // Another repository's workflow cannot be seen; this repository's own is linted here.
   assert.equal(lintWorkflow({ jobs: { call: { uses: "o/r/.github/workflows/x.yml@main" } } }, pr).length, 2);
   assert.equal(lintWorkflow({ jobs: { call: { uses: "kosche-hq/.github/.github/workflows/x.yml@v1" } } }, pr).length, 2);
-  assert.deepEqual(lintWorkflow({ jobs: { call: { uses: "kosche-hq/.github/.github/workflows/workflow-lint.yml@main" } } }, pr), []);
-  // Pinned to a full commit SHA, as the org's sha_pinning_required asks since 2026-12-14:
-  // accepted only for a commit on main (ownCommit), refused for any other commit.
+  // The org's own reusable workflows: read at the ref the caller names and linted, never
+  // trusted for their name (review of .github#9); a pinned commit must be one of main's tips.
   const own = "kosche-hq/.github/.github/workflows/workflow-lint.yml";
-  const onMain = (sha) => sha === "3ed95460c1578edb8b112e46222496b64d95bd9d";
-  const pinned = { jobs: { call: { uses: `${own}@3ed95460c1578edb8b112e46222496b64d95bd9d` } } };
-  assert.deepEqual(lintWorkflow(pinned, pr, undefined, onMain), []);
-  assert.equal(lintWorkflow(pinned, pr).length, 2, "no history: no commit counts");
-  const offMain = { jobs: { call: { uses: `${own}@1111111111111111111111111111111111111111` } } };
-  assert.equal(lintWorkflow(offMain, pr, undefined, onMain).length, 2, "a branch commit off main is refused");
-  assert.match(lintWorkflow(offMain, pr, undefined, onMain)[0], /not on kosche-hq\/\.github's main/);
+  const tip = "3ed95460c1578edb8b112e46222496b64d95bd9d";
+  const inside = "2222222222222222222222222222222222222222"; // inside a merged branch, an ancestor but no tip
+  const safe = { on: { workflow_call: {} }, jobs: { lint: { "runs-on": "kosche-ci-ephemeral" } } };
+  const unsafe = { on: { workflow_call: {} }, jobs: { lint: { "runs-on": "kosche-ci" } } };
+  const repo = (files) => ({
+    commit: (sha) => sha === tip,
+    read: (ref, path) => files[`${ref}:${path}`] ?? null,
+  });
+  const at = (ref) => ({ jobs: { call: { uses: `${own}@${ref}` } } });
+  const path = ".github/workflows/workflow-lint.yml";
+  assert.deepEqual(lintWorkflow(at("main"), pr, undefined, repo({ [`main:${path}`]: safe })), []);
+  assert.deepEqual(lintWorkflow(at(tip), pr, undefined, repo({ [`${tip}:${path}`]: safe })), []);
+  // Its jobs count: an own callee whose runner is not proved fails like a local one.
+  assert.equal(lintWorkflow(at(tip), pr, undefined, repo({ [`${tip}:${path}`]: unsafe })).length, 2);
+  assert.equal(lintWorkflow(at("main"), pr, undefined, repo({ [`main:${path}`]: unsafe })).length, 2);
+  // A commit from inside a merged branch is no tip of main, whatever it holds.
+  assert.match(lintWorkflow(at(inside), pr, undefined, repo({ [`${inside}:${path}`]: safe }))[0], /not one of kosche-hq\/\.github's main tips/);
+  // Nested: an own callee that calls another own callee pinned to an unsafe workflow fails.
+  const outer = { on: { workflow_call: {} }, jobs: { inner: { uses: `kosche-hq/.github/.github/workflows/inner.yml@${tip}` } } };
+  const nested = repo({ [`${tip}:${path}`]: outer, [`${tip}:.github/workflows/inner.yml`]: unsafe });
+  assert.equal(lintWorkflow(at(tip), pr, undefined, nested).length, 2);
+  // Without the repository at hand nothing is read, and the call is refused.
+  assert.match(lintWorkflow(at(tip), pr)[0], /not one of kosche-hq\/\.github's main tips/);
+  assert.match(lintWorkflow(at("main"), pr)[0], /cannot read the called workflow/);
   // A short SHA, a tag or another branch of this repository is still refused.
   assert.equal(lintWorkflow({ jobs: { call: { uses: `${own}@3ed9546` } } }, pr).length, 2);
   assert.equal(lintWorkflow({ jobs: { call: { uses: `${own}@v1` } } }, pr).length, 2);

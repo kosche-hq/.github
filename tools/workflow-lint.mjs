@@ -33,19 +33,30 @@ function load(rel) {
   const path = join(root, rel);
   return existsSync(path) ? read(path) : null;
 }
-// main's commits, from the checkout of kosche-hq/.github this lint runs from
-// (the reusable workflow checks it out at main with its whole history): a
-// caller may pin one of the org's own workflows to any of them. Without the
-// history, no commit counts and a pinned call is refused.
-const own = (() => {
+// This repository as the lint runs from it: the reusable workflow checks it
+// out at main with its whole history. `commit`: main's own tips (first-parent
+// chain); `read`: a workflow file at a ref, parsed, to be linted like a local
+// callee. Without the history, nothing is read and the org's own callees are
+// refused.
+const here = dirname(dirname(fileURLToPath(import.meta.url)));
+const git = (...args) => execFileSync("git", ["-C", here, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+const tips = (() => {
   try {
-    const here = dirname(dirname(fileURLToPath(import.meta.url)));
-    return new Set(execFileSync("git", ["-C", here, "rev-list", "HEAD"], { encoding: "utf8" }).split("\n").filter(Boolean));
+    return new Set(git("rev-list", "--first-parent", "HEAD").split("\n").filter(Boolean));
   } catch {
     return new Set();
   }
 })();
-const ownCommit = (sha) => own.has(sha);
+const own = {
+  commit: (sha) => tips.has(sha),
+  read: (ref, path) => {
+    try {
+      return parseYaml(git("show", `${ref === "main" ? "HEAD" : ref}:${path}`));
+    } catch {
+      return null;
+    }
+  },
+};
 const dir = join(root, ".github", "workflows");
 const files = existsSync(dir)
   ? readdirSync(dir)
@@ -58,7 +69,7 @@ for (const file of files) {
   const path = join(dir, file);
   const workflow = read(path);
   const on = workflow?.on;
-  for (const problem of lintWorkflow(workflow, on, load, ownCommit)) {
+  for (const problem of lintWorkflow(workflow, on, load, own)) {
     console.error(`${path}: ${problem}`);
     failed++;
   }
