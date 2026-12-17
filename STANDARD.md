@@ -63,7 +63,10 @@ imported by a product.
   skipped in spirit.
 - **Polish.** Lighthouse 100 in all four categories on every public page, on
   mobile and on desktop; docs build without broken links; a README per package
-  and an ADR for each decision that was a choice.
+  and an ADR for each decision that was a choice. Every repository's GitHub
+  page says what it is (Daniel, 2026-12-17): a description, exactly one class
+  topic (product, platform, estate, retired, client-site or personal) and, for
+  a site, its homepage (gate `about`).
 
 ## Naming
 

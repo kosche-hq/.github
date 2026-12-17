@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  aboutProblems,
   applies,
   exceptionFor,
   judgeFor,
@@ -85,5 +86,22 @@ test("the table has a row per result", () => {
       .trim()
       .split("\n").length,
     3,
+  );
+});
+
+test("a repository's page has a description, one class topic, and a homepage when it is a site", () => {
+  const good = { description: "The loop", topics: ["platform", "typescript"], homepage: "" };
+  assert.deepEqual(aboutProblems(good, ["code"]), []);
+  assert.deepEqual(aboutProblems({ ...good, description: " " }, ["code"]), ["no description"]);
+  assert.deepEqual(aboutProblems({ ...good, topics: ["typescript"] }, ["code"]), [
+    "no class topic (one of product, platform, estate, retired, client-site, personal)",
+  ]);
+  assert.deepEqual(aboutProblems({ ...good, topics: ["product", "retired"] }, ["code"]), [
+    "more than one class topic (product, retired)",
+  ]);
+  assert.deepEqual(aboutProblems(good, ["code", "site"]), ["a site with no homepage"]);
+  assert.deepEqual(
+    aboutProblems({ ...good, homepage: "https://kosche.cloud" }, ["code", "site"]),
+    [],
   );
 });
