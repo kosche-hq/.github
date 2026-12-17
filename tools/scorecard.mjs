@@ -12,6 +12,7 @@
 // The token is GH_TOKEN and is never printed. No dependencies.
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import {
+  aboutProblems,
   applies,
   exceptionFor,
   judgeFor,
@@ -130,6 +131,10 @@ const measurers = {
           note: "p50 of whole successful runs on the default branch",
         }
       : null;
+  },
+  async about() {
+    const problems = aboutProblems(info, kinds);
+    return { value: problems.length, note: problems.join("; ") };
   },
   async "readme-adr"() {
     return {

@@ -157,7 +157,11 @@
       "id": "web-vitals",
       "applies": "site",
       "metric": "LCP / INP / CLS on a mid phone profile",
-      "budget": { "lcp_ms": 1200, "inp_ms": 100, "cls": 0.05 },
+      "budget": {
+        "lcp_ms": 1200,
+        "inp_ms": 100,
+        "cls": 0.05
+      },
       "tool": "Lighthouse CI + web-vitals field data where available",
       "cost": "medium",
       "area": "speed"
@@ -222,6 +226,15 @@
       "metric": "a README per package and an ADR index entry for each recorded decision",
       "budget": 0,
       "tool": "a presence check in scorecard.mjs",
+      "cost": "cheap",
+      "area": "polish"
+    },
+    {
+      "id": "about",
+      "applies": "all",
+      "metric": "what a repository's GitHub page says of it: a description, exactly one class topic (product, platform, estate, retired, client-site or personal), and a homepage for a repository scored as a site; the count of what is missing",
+      "budget": 0,
+      "tool": "aboutProblems in scorecard-lib.mjs, over the repository's own API fields",
       "cost": "cheap",
       "area": "polish"
     }

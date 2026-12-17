@@ -89,3 +89,37 @@ export function table(results) {
     ].join("\n") + "\n"
   );
 }
+
+/** The topic that says what a repository is; exactly one of them is set (STANDARD.md, Polish). */
+export const CLASS_TOPICS = [
+  "product",
+  "platform",
+  "estate",
+  "retired",
+  "client-site",
+  "personal",
+];
+
+/**
+ * What a repository's GitHub page leaves out: a description, exactly one
+ * class topic, and a homepage when it is scored as a site (only then is it
+ * known to serve pages). One line per problem, empty when none.
+ */
+export function aboutProblems(repo, kinds) {
+  const problems = [];
+  if (typeof repo.description !== "string" || repo.description.trim() === "")
+    problems.push("no description");
+  const classes = (repo.topics ?? []).filter((t) => CLASS_TOPICS.includes(t));
+  if (classes.length !== 1)
+    problems.push(
+      classes.length === 0
+        ? `no class topic (one of ${CLASS_TOPICS.join(", ")})`
+        : `more than one class topic (${classes.join(", ")})`,
+    );
+  if (
+    kinds.includes("site") &&
+    (typeof repo.homepage !== "string" || repo.homepage.trim() === "")
+  )
+    problems.push("a site with no homepage");
+  return problems;
+}
