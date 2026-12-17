@@ -107,9 +107,21 @@ const exceptions = await (async () => {
   return parsed;
 })();
 
+// What GitHub Free does not offer a private repository: it takes the PATCH
+// and keeps auto-merge off, so asking again each run would never end. Said
+// once and left (kosche-work/whs-berlin, hope-alchemy/dogwalker-land).
+const owner = repo.split("/")[0];
+const plan = current.owner?.type === "Organization" ? (await gh("GET", `orgs/${owner}`)).data?.plan?.name : null;
+const freePrivate = current.private === true && plan === "free";
+const notOnFree = new Set(["allow_auto_merge"]);
+
 const patch = {};
 for (const [key, want] of Object.entries(settings)) {
   if (current[key] === want) continue;
+  if (freePrivate && notOnFree.has(key)) {
+    console.log(`skip   ${key}: GitHub Free has none for a private repository`);
+    continue;
+  }
   const why = exceptions.settings?.[key];
   if (why) console.log(`keep   ${key} ${JSON.stringify(current[key])}: ${why}`);
   else patch[key] = want;
@@ -148,8 +160,18 @@ const normal = (r) =>
       .sort(),
   });
 
-const existing = await must("GET", `repos/${repo}/rulesets?includes_parents=true`);
-for (const want of rulesets) {
+// A private repository of an organisation on GitHub Free has no rulesets
+// (403, "Upgrade to GitHub Pro"): kosche-work and hope-alchemy. Said, and the
+// settings above still hold; nothing else of that answer is swallowed.
+const listed = await gh("GET", `repos/${repo}/rulesets?includes_parents=true`);
+const noRulesets =
+  listed.status === 403 && /upgrade to github pro/i.test(listed.data?.message ?? "");
+if (noRulesets)
+  console.log(`skip   rulesets: this plan has none for a private repository (GitHub Free); main is unprotected`);
+else if (listed.status >= 400)
+  throw new Error(`GET repos/${repo}/rulesets: ${listed.status} ${listed.data?.message ?? ""}`);
+const existing = noRulesets ? [] : listed.data;
+for (const want of noRulesets ? [] : rulesets) {
   if (existing.some((r) => r.name === want.name && r.source_type === "Organization")) continue;
   const matches = existing.filter((r) => r.name === want.name);
   if (matches.length > 1) throw new Error(`${repo} has ${matches.length} rulesets named "${want.name}"; fix by hand`);
