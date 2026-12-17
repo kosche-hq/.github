@@ -1,0 +1,109 @@
+{
+  "repo": "kosche-hq/yard",
+  "at": "2026-12-17T15:26:48.976Z",
+  "kinds": [
+    "code"
+  ],
+  "results": [
+    {
+      "id": "lint-warnings",
+      "status": "unmeasured",
+      "value": null,
+      "budget": 0,
+      "note": "not measured yet"
+    },
+    {
+      "id": "strict-types",
+      "status": "unmeasured",
+      "value": null,
+      "budget": 0,
+      "note": "not measured yet"
+    },
+    {
+      "id": "ci-wall-time",
+      "status": "fail",
+      "value": 17.4,
+      "budget": 10,
+      "note": "p50 of whole successful runs on the default branch"
+    },
+    {
+      "id": "secret-scanning",
+      "status": "fail",
+      "value": 1,
+      "budget": 0,
+      "note": "secret scanning or push protection is off"
+    },
+    {
+      "id": "deps-current",
+      "status": "pass",
+      "value": 0,
+      "budget": 0,
+      "note": "Renovate configured (currency itself is not measured yet)"
+    },
+    {
+      "id": "runtime-lts",
+      "status": "pass",
+      "value": 0,
+      "budget": 0,
+      "note": ".nvmrc present (LTS check not measured yet)"
+    },
+    {
+      "id": "vulns",
+      "status": "pass",
+      "value": 0,
+      "budget": 0,
+      "note": ""
+    },
+    {
+      "id": "code-scanning",
+      "status": "fail",
+      "value": 1,
+      "budget": 0,
+      "note": "code scanning is not available or not set up"
+    },
+    {
+      "id": "licences",
+      "status": "unmeasured",
+      "value": null,
+      "budget": 0,
+      "note": "not measured yet"
+    },
+    {
+      "id": "test-time",
+      "status": "unmeasured",
+      "value": null,
+      "budget": "per repo, in the repo's scorecard config",
+      "note": "not measured yet"
+    },
+    {
+      "id": "mutation",
+      "status": "unmeasured",
+      "value": null,
+      "budget": "per repo, in the repo's scorecard config",
+      "note": "not measured yet"
+    },
+    {
+      "id": "docs-links",
+      "status": "unmeasured",
+      "value": null,
+      "budget": 0,
+      "note": "not measured yet"
+    },
+    {
+      "id": "readme-adr",
+      "status": "pass",
+      "value": 0,
+      "budget": 0,
+      "note": "README presence only"
+    },
+    {
+      "id": "about",
+      "status": "pass",
+      "value": 0,
+      "budget": 0,
+      "note": ""
+    }
+  ],
+  "problems": [],
+  "regressions": []
+}
