@@ -28,10 +28,12 @@ const facts = () => ({
       status: "completed",
       conclusion: "success",
       html_url: "the run",
+      run_started_at: "2026-12-26T19:00:00Z",
       head_branch: "work",
       head_repository: { full_name: repo },
     },
   ],
+  nights: [],
   jobs: [{ name: "check", conclusion: "success" }],
 });
 
@@ -48,6 +50,9 @@ function ask(change = () => {}, jobs = ["check"]) {
     [`${at}/actions/workflows/check.yml/runs?head_sha=head&event=pull_request&per_page=100`]: {
       workflow_runs: f.runs,
       total_count: f.runCount ?? f.runs.length,
+    },
+    [`${at}/actions/workflows/check.yml/runs?branch=main&event=schedule&status=completed&per_page=100`]: {
+      workflow_runs: f.nights,
     },
     [`${at}/actions/runs/1/jobs?filter=latest&per_page=100`]: {
       jobs: f.jobs,
@@ -113,6 +118,37 @@ for (const [what, change] of Object.entries(doubts)) {
     assert.equal((await ask(change)).proven, false);
   });
 }
+
+// A night by when it ended.
+const night = (conclusion, updated_at) => ({ conclusion, updated_at });
+
+test("a red night after the pull request's run asks main again", async () => {
+  const red = night("failure", "2026-12-26T19:30:00Z");
+  for (const nights of [[red], [night("cancelled", "2026-12-26T19:45:00Z"), red]]) {
+    const answer = await ask((f) => (f.nights = nights));
+    assert.equal(answer.proven, false);
+    assert.match(answer.why, /the last night on main was red/);
+  }
+});
+
+test("a red night that still ran when the pull request was tested asks main again", async () => {
+  const red = { ...night("failure", "2026-12-26T19:30:00Z"), created_at: "2026-12-26T02:00:00Z" };
+  assert.equal((await ask((f) => (f.nights = [red]))).proven, false);
+});
+
+test("a full page of nights that say nothing proves nothing, for an older one may be red", async () => {
+  const silent = (count) => Array(count).fill(night("cancelled", "2026-12-26T02:00:00Z"));
+  assert.equal((await ask((f) => (f.nights = silent(99)))).proven, true);
+  assert.equal((await ask((f) => (f.nights = silent(100)))).proven, false);
+});
+
+test("a night that passed, or a red one the pull request was tested after, proves as before", async () => {
+  for (const nights of [
+    [night("success", "2026-12-26T19:30:00Z"), night("failure", "2026-12-26T19:10:00Z")],
+    [night("failure", "2026-12-26T02:00:00Z")],
+  ])
+    assert.equal((await ask((f) => (f.nights = nights))).proven, true);
+});
 
 test("naming no job proves nothing", async () => {
   assert.equal((await ask(undefined, [])).proven, false);
