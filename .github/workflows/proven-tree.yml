@@ -1,0 +1,65 @@
+name: proven tree
+
+# Whether a pull request already tested exactly the files a push put on main,
+# so main does not test them again (tools/proven-tree-lib.mjs has the rule).
+# A caller asks on a push only and skips the jobs it named when the answer is
+# "true":
+#
+#   proven:
+#     if: github.event_name == 'push'
+#     permissions: { contents: read, actions: read, pull-requests: read }
+#     uses: kosche-hq/.github/.github/workflows/proven-tree.yml@<commit>
+#     with: { workflow: check.yml, jobs: check }
+#   check:
+#     needs: proven
+#     if: ${{ !cancelled() && needs.proven.outputs.proven != 'true' }}
+#
+# `!cancelled()` keeps the job running on a pull request, where `proven` is
+# skipped, and when `proven` itself fails. Never gate a job that publishes,
+# deploys or scans for secrets on this.
+
+on:
+  workflow_call:
+    inputs:
+      workflow:
+        description: the caller's file name in .github/workflows
+        type: string
+        required: true
+      jobs:
+        description: the names of the jobs that must have passed, one per line
+        type: string
+        required: true
+    outputs:
+      proven:
+        description: '"true" when the same files are already tested'
+        value: ${{ jobs.ask.outputs.proven }}
+
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+
+jobs:
+  ask:
+    if: github.event_name == 'push'
+    runs-on: kosche-ci-ephemeral
+    timeout-minutes: 5
+    outputs:
+      proven: ${{ steps.ask.outputs.proven }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: kosche-hq/.github
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      - id: ask
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WORKFLOW: ${{ inputs.workflow }}
+          JOBS: ${{ inputs.jobs }}
+        run: |
+          mapfile -t jobs <<<"$JOBS"
+          node tools/proven-tree.mjs "$WORKFLOW" "${jobs[@]}"
