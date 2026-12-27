@@ -72,6 +72,22 @@ export async function provenTree({ get, repo, sha, branch, workflow, jobs }) {
     );
   }
 
+  // The night's full run on main ended red after this run started: something
+  // broke that no change touched, and that green cannot speak against it, for
+  // it could not know. A cancelled night said nothing, so the one before it
+  // still speaks; a full page of them may hide a red one.
+  const { workflow_runs: nights } = await get(
+    `${at}/actions/workflows/${workflow}/runs?branch=${encodeURIComponent(branch)}&event=schedule&status=completed&per_page=100`,
+  );
+  const night = nights.find((one) => !["cancelled", "skipped"].includes(one.conclusion));
+  if (!night && nights.length >= 100) return no("no night on the page says anything");
+  if (
+    night &&
+    night.conclusion !== "success" &&
+    !(Date.parse(run.run_started_at) > Date.parse(night.updated_at))
+  )
+    return no(`the last night on ${branch} was red and #${pull.number} was tested before it`);
+
   // A run is green over a job it skipped, so the jobs answer for themselves.
   const { jobs: ran, total_count: jobCount } = await get(
     `${at}/actions/runs/${run.id}/jobs?filter=latest&per_page=100`,
