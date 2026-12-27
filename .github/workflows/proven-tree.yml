@@ -42,7 +42,10 @@ permissions:
 jobs:
   ask:
     if: github.event_name == 'push'
-    runs-on: kosche-ci-ephemeral
+    # Seconds of work: the bays' small runner for such jobs, when they have one
+    # (kosche-hq/yard docs/platform/bay-runners.md), so the answer does not wait
+    # behind the builds it is there to save.
+    runs-on: ${{ vars.CI_RUNNER_QUICK || 'kosche-ci-ephemeral' }}
     timeout-minutes: 5
     outputs:
       proven: ${{ steps.ask.outputs.proven }}
